@@ -564,6 +564,7 @@ static void updateLocation(void){
         }
     }
 
+    Tachometer_ResetSteps();
     LdistPrev = LeftDistance_mm;
     RdistPrev = RightDistance_mm;
 }
@@ -609,7 +610,7 @@ static void BumpController(void) {
 
     // FSM Output: Execute the motor command for the current state
     // Write your code here
-   // ControlCommands[CurrentState].MotorFunction(left_permil, right_permil);
+   if(CurrentState != Forward){ControlCommands[CurrentState].MotorFunction(left_permil, right_permil);}
 
     // State transition logic based on bump sensors and distance
     bumpRead = Bump_Read();  // Read bump sensor status
