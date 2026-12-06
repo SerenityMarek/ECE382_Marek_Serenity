@@ -49,11 +49,11 @@ compass_t direction = north;
 char compassChar[] = {'N', 'E', 'S', 'W'};
 
 //position in mm
-static uint32_t coordinates[] = {360,0};
-static uint32_t homeCoordinates[] = {0,0};
+static int32_t coordinates[] = {360,0};
+static int32_t homeCoordinates[] = {0,0};
 
-static uint16_t LdistPrev = 0;
-static uint16_t RdistPrev = 0;
+static int16_t LdistPrev = 0;
+static int16_t RdistPrev = 0;
 
 
 
@@ -189,7 +189,7 @@ static void locationBuffer(void) {
 
         // Clear the LCD and display transmission query message
         Nokia5110_Clear();
-        Nokia5110_OutString("Location Buffer?");
+        Nokia5110_OutString("LOC Buffer?");
         Nokia5110_SetCursor2(2,1);
         Nokia5110_OutString("SWL: Y/N"); // Prompt user to press left switch for Yes/No
         Nokia5110_SetCursor2(4,1);
@@ -226,7 +226,7 @@ static void locationBuffer(void) {
             for (int i = 0; i < BUFFER_SIZE; i++) {
                 UART0_OutUDec(i); UART0_OutChar(','); // Send index
                 UART0_OutSDec(LocationXbuffer[i]); UART0_OutChar(','); // Send X loc
-                UART0_OutSDec(LocationYbuffer[i]); UART0_OutChar("\n\r"); // Send Y loc
+                UART0_OutSDec(LocationYbuffer[i]); UART0_OutString("\n\r"); // Send Y loc
 
             }
 
@@ -357,15 +357,22 @@ void Collect1(void) {
 
 void collectLocation(void){
     static uint32_t idxLocData = 0;    // Index for the Location data buffers (to cycle through readings).
+    static uint8_t count = 0;
 
-    if (idxLocData < BUFFER_SIZE){
-        LocationXbuffer[idxLocData] = coordinates[0];
-        LocationYbuffer[idxLocData] = coordinates[1];
+    count++;
 
-        idxLocData++;
+    if(count >= 5){
+        count = 0;
 
+        if (idxLocData < BUFFER_SIZE){
+            LocationXbuffer[idxLocData] = coordinates[0];
+            LocationYbuffer[idxLocData] = coordinates[1];
+
+            idxLocData++;
+
+        }
+        else{ IsCollectionDone = true;}
     }
-    else{ IsCollectionDone = true;}
 }
 
 // =============== Program 16.2 =====================================
@@ -511,11 +518,14 @@ static void LCDOutBump(void) {
 }
 
 static void orient(void){
-    if (CurrentState == LeftTurn){ direction++;}
-    else if (CurrentState == RightTurn){ direction--;}
+    if (CurrentState == LeftTurn){
+        direction = (direction+3)%4;
+    }
+    else if (CurrentState == RightTurn){
+        direction = (direction+1)%4;
+    }
 
-    if(direction <= -1){direction = west;}
-    else if (direction >= 5) { direction = north;}
+
 }
 
 static void updateLocation(void){
@@ -564,12 +574,11 @@ static void updateLocation(void){
         }
     }
 
-    Tachometer_ResetSteps();
     LdistPrev = LeftDistance_mm;
     RdistPrev = RightDistance_mm;
 }
 
-#define MOTOR_KP  10
+#define MOTOR_KP  15
 #define CORECTMAX 100
 
 void adjustMotorSpeeds(void){
@@ -692,6 +701,7 @@ static void BumpController(void) {
             coordinates[1] >= homeCoordinates[1] - HOMETOL_MM &&
             coordinates[1] <= homeCoordinates[1]+ HOMETOL_MM){
         NextState = Stop;
+        IsCollectionDone = true;
     }
 
     // Update the timer or reset if transitioning to a new state
@@ -700,6 +710,8 @@ static void BumpController(void) {
     } else {
         timer_20ms = 0;  // New state, reset timer and distance measurements
         Tachometer_ResetSteps();
+        LdistPrev = 0;
+        RdistPrev = 0;
     }
 
     // Set the current state to the next state for the next iteration
