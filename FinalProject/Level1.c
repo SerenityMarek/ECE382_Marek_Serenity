@@ -30,8 +30,8 @@ uint16_t RightTachoPeriod[TACHBUFF_SIZE];
 
 bool IsCollectionDone = false;
 
-#define FOWARD_PWMCYCLE     400
-#define BACKWARD_PWMCYCLE   200
+#define FOWARD_PWMCYCLE     450
+#define BACKWARD_PWMCYCLE   250
 #define TURN_PWMCYCLE       150
 
 #define HOMETOL_MM 30
@@ -473,7 +473,7 @@ typedef struct command {
 // Control parameters for various states (distances and duty cycles)
 #define FRWD_DIST       700   // Replace this line for forward distance
 #define BKWD_DIST       90   // Replace this line for backward distance
-#define TR90_DIST       106   // Replace this line for 90 degree turn
+#define TR90_DIST       103   // Replace this line for 90 degree turn
 #define TR60_DIST       75   // Replace this line for 60 degree turn
 #define TR30_DIST       37   // Replace this line for 30 degree turn
 
@@ -530,10 +530,10 @@ static void orient(void){
 
 static void updateLocation(void){
 
-    uint32_t Ldist = LeftDistance_mm - LdistPrev;
-    uint32_t Rdist = RightDistance_mm - RdistPrev;
+    int32_t Ldist = LeftDistance_mm - LdistPrev;
+    int32_t Rdist = RightDistance_mm - RdistPrev;
 
-    uint16_t avgDist = (Ldist + Rdist)/2;
+    int16_t avgDist = (Ldist + Rdist)/2;
 
     if (CurrentState == Forward){
         switch(direction){
@@ -564,10 +564,10 @@ static void updateLocation(void){
                 coordinates[1]+=avgDist;
                 break;
             case east:
-                coordinates[1]-=avgDist;
+                coordinates[0]-=avgDist;
                 break;
             case west:
-                coordinates[1]+=avgDist;
+                coordinates[0]+=avgDist;
                 break;
             default:
                 break;
@@ -578,7 +578,7 @@ static void updateLocation(void){
     RdistPrev = RightDistance_mm;
 }
 
-#define MOTOR_KP  15
+#define MOTOR_KP  5
 #define CORECTMAX 100
 
 void adjustMotorSpeeds(void){
