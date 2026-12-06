@@ -30,6 +30,24 @@ uint16_t RightTachoPeriod[TACHBUFF_SIZE];
 
 bool IsCollectionDone = false;
 
+//directions -> ++ to turn L & -- to turn R
+typedef enum compass{
+    north = 0,
+    east,
+    south,
+    west,
+} compass_t;
+
+compass_t direction = north;
+
+char compassChar[] = {'N', 'E', 'S', 'W'};
+
+//position in mm
+uint8_t* coordinates[] = {360,0};
+uint8_t* homeCoordinates = {0,0};
+
+
+
 // =============== Program 16.1 =====================================
 // 1. Test functions in TA3InputCapture.c and Tachometer.c.
 // 2. Measure and display timer periods, motor speeds, and duty cycles.
@@ -48,38 +66,6 @@ uint16_t SpeedBufferR[BUFFER_SIZE];     // Buffer to store right motor speed dat
 uint16_t DistanceBufferL[BUFFER_SIZE];  // Buffer to store left motor distance data
 uint16_t DistanceBufferR[BUFFER_SIZE];  // Buffer to store right motor distance data
 uint16_t DutyBuffer[BUFFER_SIZE];       // Buffer to store duty cycle values
-
-// Function to clear and initialize the LCD display with specific settings
-void LCDClear1(void){
-
-
-    // Set contrast to 0xB1 (adjustable between 0xA0 and 0xCF if necessary)
-    uint8_t const contrast = 0xB9;
-    Nokia5110_SetContrast(contrast);    // Apply the contrast setting
-
-    // Clear the entire display to prepare for new output
-    Nokia5110_Clear();
-
-    // Display the title and labels for the measurements (Left "L" and Right "R")
-    Nokia5110_SetCursor2(1, 1); Nokia5110_OutString("Lab16_1");  // Title: Lab16_1
-    Nokia5110_SetCursor2(2, 1); Nokia5110_OutString("      L  R  ");  // Labels: L and R for left and right motor
-    Nokia5110_SetCursor2(3, 1); Nokia5110_OutString("P");   // Label for periods (P)
-    Nokia5110_SetCursor2(4, 1); Nokia5110_OutString("S");   // Label for speeds (S)
-    Nokia5110_SetCursor2(5, 1); Nokia5110_OutString("D");   // Label for distances (D)
-}
-
-// Display Tachometer data
-void LCDSpeed1(void){
-
-    // Write this as part of Lab 16
-    Nokia5110_SetCursor2(3, 3); Nokia5110_OutUDec(LeftPeriod, 4); //write L period
-    Nokia5110_SetCursor2(3, 9); Nokia5110_OutUDec(RightPeriod, 4); //write R period
-    Nokia5110_SetCursor2(4, 3); Nokia5110_OutUDec(LeftSpeed_rpm, 4); //write L speed
-    Nokia5110_SetCursor2(4, 9); Nokia5110_OutUDec(RightSpeed_rpm, 4); //write R speed
-    Nokia5110_SetCursor2(5, 3); Nokia5110_OutUDec(LeftDistance_mm, 4); //write L distance
-    Nokia5110_SetCursor2(5, 9); Nokia5110_OutUDec(RightDistance_mm, 4); //write R distance
-
-}
 
 // Transmit data stored in buffers to the PC via UART.
 // This function asks the user whether to transmit data and responds accordingly.
@@ -254,7 +240,7 @@ void Collect1(void) {
         time_10ms++;
 
         // Update the LCD display with the current speed and distance data.
-        LCDSpeed1();
+        //LCDSpeed1();
     }
 
     // ========== Step 5: Heartbeat Indicator ==========
@@ -274,48 +260,6 @@ void Collect1(void) {
 }
 
 
-int Program16_1(void){
-
-    // ========== Initialization Phase ==========
-    DisableInterrupts();    // Disable all interrupts during initialization to prevent unexpected behavior.
-    Clock_Init48MHz();      // Set the system clock to 48 MHz for fast operation.
-    LaunchPad_Init();       // Initialize the LaunchPad hardware, including switches and LEDs.
-    Bump_Init();            // Initialize bump sensors for collision detection.
-    Motor_Init();           // Initialize the motor driver to control the robot's motors.
-    Nokia5110_Init();       // Initialize the Nokia 5110 LCD display.
-    LCDClear1();            // Clear and set up the LCD display for Program 16.1.
-    Tachometer_Init();      // Initialize the tachometer to measure wheel speeds and distances.
-
-    // Initialize UART for communication over USB (baud rate = 115200 bps).
-    const uint32_t baudrate = 115200;
-    UART0_Init(baudrate);  // Initialize UART0 for communication with a PC.
-
-    // Set up TimerA2 to trigger the Collect1() function every 20 ms (50 Hz frequency).
-    // period_4us = 5000 corresponds to 20 ms (5000 * 4 us = 20 ms).
-    const uint16_t period_4us = 5000;
-    TimerA2_Init(&Collect1, period_4us); // Initialize TimerA2 with Collect1() as the ISR (Interrupt Service Routine).
-
-    // Reset the data collection flag to false (no data collected yet).
-    IsCollectionDone = false;
-
-    // Enable interrupts to allow the system to respond to hardware events.
-    EnableInterrupts();
-
-    // ========== Main Loop ==========
-    while(1) {
-        // Enter low-power mode, waiting for interrupts to trigger further actions.
-        // The system will "sleep" here, conserving energy, and wake up when an interrupt occurs.
-        WaitForInterrupt();
-
-        // Check if the data collection process is completed (set in the ISR).
-        if (IsCollectionDone) {
-            // If data collection is complete, transmit the collected data via UART to the PC.
-            TxBuffer();  // Transmit the speed, distance, and duty cycle data stored in buffers.
-        }
-    }
-}
-
-
 // =============== Program 16.2 =====================================
 // Develop a simple speed controller using the tachometer.
 // This program uses feedback from the tachometer to control motor speed
@@ -327,6 +271,7 @@ int Program16_1(void){
 #define MAXDUTY 999     // Maximum duty cycle (99.9%)
 #define MINDUTY 10      // Minimum duty cycle (1.0%)
 
+//Rotations Per Min
 // Variables to control motor speed
 static uint16_t DesiredL_rpm = 80;  // Desired left motor RPM, initially set to 80
 static uint16_t DesiredR_rpm = 80;  // Desired right motor RPM, initially set to 80
@@ -337,49 +282,6 @@ static uint16_t RightDuty_permil = 0; // Right motor duty cycle in permille (1/1
 
 // Semaphore to control whether the speed controller is enabled
 bool IsControllerEnabled = false;
-
-// ========== LCD Functions for Display ==========
-void LCDClear2(void){
-
-    // Set LCD contrast and clear the display, preparing it for output
-    uint8_t const contrast = 0xB9;
-    Nokia5110_SetContrast(contrast);
-
-    Nokia5110_Clear();
-    Nokia5110_SetCursor2(1, 1);
-    Nokia5110_OutString("Desired(RPM)L     R     ");
-    Nokia5110_SetCursor2(3, 1);
-    Nokia5110_OutString("Actual (RPM)L     R     ");
-    Nokia5110_SetCursor2(5, 1);
-    Nokia5110_OutString("PWM (permil)L     R     ");
-}
-
-
-void LCDDesired2(void){
-    // Display the desired motor speeds for both left and right motors
-    Nokia5110_SetCursor2(2, 2);         // Desired left RPM
-    Nokia5110_OutUDec(DesiredL_rpm, 5);
-    Nokia5110_SetCursor2(2, 8);         // Desired right RPM
-    Nokia5110_OutUDec(DesiredR_rpm, 5);
-}
-
-void LCDActual2(void){
-    // Display the actual (measured) motor speeds and PWM duty cycles
-
-    // Write your code here for the actual left RPM
-    Nokia5110_SetCursor2(4, 2);
-
-    // Write your code here for the actual right RPM
-    Nokia5110_SetCursor2(4, 8);
-
-    // Write your code here for the left duty cycle (permille)
-    Nokia5110_SetCursor2(6, 1);
-
-    // Write your code here for the right duty cycle (permille)
-    Nokia5110_SetCursor2(6, 7);
-
-}
-
 
 // ========== Update the Desired Speeds ==========
 static void UpdateParameters(void) {
@@ -428,110 +330,6 @@ static void UpdateParameters(void) {
 }
 
 
-// This function is called by TA1 ISR every 20 ms.
-void Controller2(void) {
-
-    // Index for the tachometer data buffers
-    static uint8_t idxTachoData = 0;
-
-    // If the controller is disabled, exit the function
-    if(!IsControllerEnabled) { return; }
-
-    // If a switch is pressed, disable the controller and exit the function
-    if (LaunchPad_SW()) {
-        IsControllerEnabled = false;
-        return;
-    }
-
-    // Collect speed data from the tachometers
-    // Write your code here
-
-
-    // Move to the next index in the tachometer buffer, wrapping around when necessary
-    // Write your code here
-    idxTachoData = 0;
-
-    // Calculate the actual motor speeds (in RPM) using an "average filter" to reduce noise
-    // omega (rpm) = PULSE2RPM / N_pulses, where N_pulses is the tachometer period.
-    // Since N_pulses can be noisy, apply a simple low-pass filter (LPF) by averaging the last n readings.
-    // The LeftTachPeriod and RightTachPeriod buffers store the most recent n measurements (TACHBUFF_SIZE).
-    // Use the "average" of these values to reduce noise in the speed calculation.
-
-    // Write your code here
-    ActualL_rpm = 0;
-    ActualR_rpm = 0;
-
-
-
-    // Simple controller logic to adjust the left motor speed:
-    // - Decrease the duty cycle if the actual speed is higher than the desired speed + 3 RPM
-    // - Increase the duty cycle if the actual speed is lower than the desired speed - 3 RPM
-    // Write your code here
-
-
-    // Repeat the same control logic for the right motor
-
-
-
-
-    // Ensure that the duty cycle stays within the defined bounds [MINDUTY, MAXDUTY]
-    // Use the MINMAX macro defined at the beginning of this source file.
-    // Write your code here
-    LeftDuty_permil = 0;
-    RightDuty_permil = 0;
-
-
-    // Drive the motors forward with the updated duty cycle values
-    // Write your code here
-
-    // Update the LCD display to show the actual motor speeds and duty cycles
-    // Write your code here
-
-
-}
-
-
-// ========== Main Program: Speed Controller ==========
-void Program16_2(void){
-
-    // ========== Initialization Phase ==========
-    DisableInterrupts();           // Disable all interrupts during initialization
-    Clock_Init48MHz();              // Set the system clock to 48 MHz
-    LaunchPad_Init();               // Initialize the LaunchPad hardware (switches, LEDs)
-    Bump_Init();                    // Initialize the bump sensors
-    Nokia5110_Init();               // Initialize the Nokia 5110 LCD
-    LCDClear2();                    // Clear and set up the LCD for Program 16.2
-    LCDDesired2();                  // Display the initial desired speeds on the LCD
-    Motor_Init();                   // Initialize the motor driver
-    Tachometer_Init();              // Initialize the tachometers for speed measurements
-
-    // Set up TimerA2 to call the Controller2() function every 20 ms (50 Hz)
-    uint16_t const period_4us = 5000;       // 5000 * 4us = 20ms
-    TimerA2_Init(&Controller2, period_4us); // Initialize TimerA2
-
-    IsControllerEnabled = false;   // Start with the controller disabled
-
-    EnableInterrupts(); // Enable interrupts to allow hardware events to be handled
-
-    // ========== Main Loop ==========
-    while(1) {
-
-        // Enter low-power mode, waiting for the next interrupt
-        WaitForInterrupt();
-
-        // If the controller is already enabled, skip the rest and go back to low power mode
-        if (IsControllerEnabled) {
-            continue;
-        }
-
-        // If the controller is disabled, allow the user to update the desired speeds
-        UpdateParameters();
-
-        // Enable the controller after updating the speeds
-        IsControllerEnabled = true;
-    }
-}
-
 
 // =============== Program 16.3 =====================================
 // Develop a finite state machine (FSM) to control the robot's movement.
@@ -577,163 +375,10 @@ command_t ControlCommands[NUM_STATES] = {
     {150, 150, &Motor_TurnRight,   0}           // Turn right
 };
 
-// Clear the LCD and display initial state
-static void LCDClear3(void) {
-    Nokia5110_Clear();                  // Clear the entire display
-    Nokia5110_OutString("Lab13:Timers"); // Display the lab title
-    Nokia5110_SetCursor2(3,1); Nokia5110_OutString("ST:");  // Show current state
-    Nokia5110_SetCursor2(5, 1); Nokia5110_OutString("D");   // Show distance traveled
-}
-
-// Update the LCD with the current state and motor data
-static void LCDOut3(void) {
-    // Write your code here
-    Nokia5110_SetCursor2(3, 5); Nokia5110_OutString(strState[CurrentState]);
-    Nokia5110_SetCursor2(5, 5); Nokia5110_OutSDec(LeftDistance_mm, 5);
-
-}
-
 // Counter for how many times the controller function has been called
 static uint8_t NumControllerExecuted = 0;  // Updated every 20ms
 
-static void Controller3(void) {
 
-    static uint16_t timer_20ms = 0;   // Timer to track elapsed time
-    static uint8_t bumpRead = 0x00;   // Stores the bump sensor reading
-
-    NumControllerExecuted++;  // Increment counter every time the controller runs
-
-    // Get the PWM duty cycles for the current state
-    uint16_t left_permil = ControlCommands[CurrentState].left_permil;
-    uint16_t right_permil = ControlCommands[CurrentState].right_permil;
-
-    // FSM Output: Execute the motor command for the current state
-    // Write your code here
-    ControlCommands[CurrentState].MotorFunction(left_permil, right_permil);
-
-    // State transition logic based on bump sensors and distance
-    bumpRead = Bump_Read();  // Read bump sensor status
-    Tachometer_GetDistances(&LeftDistance_mm, &RightDistance_mm);  // Get current wheel distances
-
-    switch (CurrentState) {
-
-        case Stop:  // Remain in Stop state indefinitely
-                break;
-
-        case Forward:  // Moving forward
-
-            // Write your code here
-            switch(bumpRead){
-                case 0x04: //bump3
-                    NextState = Backward;
-                    break;
-                case 0x08: //bump4
-                    NextState = Backward;
-                    break;
-                case 0x01: //bump1
-                    ControlCommands[LeftTurn].dist_mm = TR30_DIST;
-                    NextState = LeftTurn;
-                    break;
-                case 0x02: //bump 2
-                    ControlCommands[LeftTurn].dist_mm = TR60_DIST;
-                    NextState = LeftTurn;
-                    break;
-                case 0x10: //bump 5
-                    ControlCommands[RightTurn].dist_mm = TR60_DIST;
-                    NextState = RightTurn;
-                    break;
-                case 0x20: //bump 6
-                    ControlCommands[RightTurn].dist_mm = TR30_DIST;
-                    NextState = RightTurn;
-                    break;
-                default:
-                    break;
-
-            }
-            if (LeftDistance_mm >= FRWD_DIST){ NextState = Stop;}
-
-            break;
-
-        case Backward:  // Moving backward
-
-            // Write your code here
-            if(LeftDistance_mm <= - ControlCommands[CurrentState].dist_mm){ //finished moving backward
-                ControlCommands[LeftTurn].dist_mm = TR90_DIST;
-                NextState = LeftTurn; // do 90d left turn
-            }
-            break;
-
-        case LeftTurn:  // Turning left
-
-            // Write your code here
-            if (RightDistance_mm >= ControlCommands[CurrentState].dist_mm) {  // Finished left turn
-                 NextState = Forward;  // Move forward again
-            }
-            break;
-
-        case RightTurn:
-            if (LeftDistance_mm >= ControlCommands[CurrentState].dist_mm) {  // Finished right turn
-                NextState = Forward;  // Move forward again
-            }
-            break;
-
-        default:
-            break;
-    }
-
-    // Update the timer or reset if transitioning to a new state
-    if (CurrentState == NextState) {
-        timer_20ms++;  // Stay in current state, increment timer
-    } else {
-        timer_20ms = 0;  // New state, reset timer and distance measurements
-        Tachometer_ResetSteps();
-    }
-
-    // Set the current state to the next state for the next iteration
-    CurrentState = NextState;
-}
-
-// ========== Main Program: Finite State Machine Control ==========
-void Program16_3(void) {
-
-    // ========== Initialization Phase ==========
-    DisableInterrupts();    // Disable interrupts during initialization
-    Clock_Init48MHz();      // Set the system clock to 48 MHz
-    LaunchPad_Init();       // Initialize the LaunchPad hardware (buttons, LEDs)
-    Bump_Init();            // Initialize bump sensors
-    Motor_Init();           // Initialize motor driver
-    Nokia5110_Init();       // Initialize Nokia 5110 LCD display
-    Tachometer_Init();      // Initialize tachometers for wheel distance measurement
-
-    // Set LCD contrast
-    uint8_t const contrast = 0xB9;
-    Nokia5110_SetContrast(contrast);  // Adjust LCD contrast
-
-    // Set TimerA2 to call the Controller3() function every 20 ms (50 Hz)
-    const uint16_t period_4us = 5000;       // 20 ms period
-    TimerA2_Init(&Controller3, period_4us); // Initialize TimerA2
-
-    Tachometer_ResetSteps();  // Reset tachometer distance measurements
-
-    // Set the LCD update rate to 10 Hz (update every 5 controller cycles)
-    const uint16_t LcdUpdateRate = 5;    // 50 Hz / 5 = 10 Hz
-    LCDClear3();  // Clear the LCD and display initial state
-
-    EnableInterrupts();  // Enable interrupts
-
-    // ========== Main Loop ==========
-    while(1) {
-
-        // Enter low-power mode while waiting for the next interrupt
-        WaitForInterrupt();
-
-        // Update the LCD every 10 Hz
-        if (NumControllerExecuted == LcdUpdateRate) {
-            LCDOut3();  // Output current state and motor data to the LCD
-            NumControllerExecuted = 0;  // Reset the execution count
-        }
-    }
-}
 
 
 // lab 16 above ^^^
@@ -741,17 +386,68 @@ void Program16_3(void) {
 // Clear the LCD and display initial state
 static void LCDClearBump(void) {
     Nokia5110_Clear();                  // Clear the entire display
-    Nokia5110_OutString("FinalProj L 1"); // Display the lab title
-    Nokia5110_SetCursor2(3,1); Nokia5110_OutString("ST:");  // Show current state
-    Nokia5110_SetCursor2(5, 1); Nokia5110_OutString("D");   // Show distance traveled
+    //Nokia5110_OutString("FinalProj L 1"); // Display the lab title
+    Nokia5110_SetCursor2(1,1); Nokia5110_OutString("ST:");  // Show current state
+    Nokia5110_SetCursor2(2, 1); Nokia5110_OutString("LOC:");   // Show distance traveled
+    Nokia5110_SetCursor2(3, 1); Nokia5110_OutString("DIR:");   // Show direction
 }
 
 // Update the LCD with the current state and motor data
 static void LCDOutBump(void) {
     // Write your code here
-    Nokia5110_SetCursor2(3, 5); Nokia5110_OutString(strState[CurrentState]);
-    Nokia5110_SetCursor2(5, 5); Nokia5110_OutSDec(LeftDistance_mm, 5);
+    Nokia5110_SetCursor2(1, 5); Nokia5110_OutString(strState[CurrentState]);
+    Nokia5110_SetCursor2(2, 3); Nokia5110_OutSDec(coordinates[0], 5);
+    Nokia5110_SetCursor2(2, 8); Nokia5110_OutSDec(coordinates[1], 5);
+    Nokia5110_SetCursor2(3, 6); Nokia5110_OutChar(compassChar[direction]);
 
+}
+
+static void orient(void){
+    if (CurrentState == LeftTurn){ direction++;}
+    else if (CurrentState == RightTurn){ direction--;}
+
+    if (direction <= -1 || direction >= 5) { direction = north;}
+}
+
+static void updateLocation(void){
+    if (CurrentState == Forward){
+        switch(direction){
+
+            case north:
+                coordinates[1]++;
+                break;
+            case south:
+                coordinates[1]--;
+                break;
+            case east:
+                coordinates[0]++;
+                break;
+            case west:
+                coordinates[0]--;
+                break;
+            default:
+                break;
+        }
+    }
+    else if(CurrentState == Backward){
+        switch(direction){
+
+            case north:
+                coordinates[1]--;
+                break;
+            case south:
+                coordinates[1]++;
+                break;
+            case east:
+                coordinates[1]--;
+                break;
+            case west:
+                coordinates[1]++;
+                break;
+            default:
+                break;
+        }
+    }
 }
 
 // Main control logic for the robot, executed by the TimerA2 ISR every 20ms
@@ -773,6 +469,7 @@ static void BumpController(void) {
     // State transition logic based on bump sensors and distance
     bumpRead = Bump_Read();  // Read bump sensor status
     Tachometer_GetDistances(&LeftDistance_mm, &RightDistance_mm);  // Get current wheel distances
+    updateLocation();
 
     switch (CurrentState) {
 
@@ -825,12 +522,14 @@ static void BumpController(void) {
         case LeftTurn:  // Turning left
 
             // Write your code here
+            orient();
             if (RightDistance_mm >= ControlCommands[CurrentState].dist_mm) {  // Finished left turn
                  NextState = Forward;  // Move forward again
             }
             break;
 
         case RightTurn:
+            orient();
             if (LeftDistance_mm >= ControlCommands[CurrentState].dist_mm) {  // Finished right turn
                 NextState = Forward;  // Move forward again
             }
@@ -838,6 +537,12 @@ static void BumpController(void) {
 
         default:
             break;
+    }
+
+    //check if home reached w/in 3cm
+    if(coordinates[0] >= homeCoordinates[0] - 3000 || coordinates[0] <= homeCoordinates[0] &&
+            coordinates[1] >= homeCoordinates[1] - 3000 || coordinates[1] <= homeCoordinates[1]){
+        NextState = Stop;
     }
 
     // Update the timer or reset if transitioning to a new state
@@ -863,7 +568,7 @@ void Level1(void){
     Tachometer_Init();      // Initialize tachometers for wheel distance measurement
 
     // Set LCD contrast
-    uint8_t const contrast = 0xB9;
+    uint8_t const contrast = 0xA9; // 0xB9 - my Robot;
     Nokia5110_SetContrast(contrast);  // Adjust LCD contrast
 
     // Set TimerA2 to call the Controller3() function every 20 ms (50 Hz)
@@ -872,7 +577,7 @@ void Level1(void){
 
     Tachometer_ResetSteps();  // Reset tachometer distance measurements
 
-    // Set the LCD update rate to 10 Hz (update every 5 controller cycles)
+    // Set the update rate to 10 Hz (update every 5 controller cycles)
     const uint16_t LcdUpdateRate = 5;    // 50 Hz / 5 = 10 Hz
     LCDClearBump();  // Clear the LCD and display initial state
 

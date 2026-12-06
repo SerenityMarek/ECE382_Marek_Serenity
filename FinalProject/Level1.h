@@ -15,7 +15,6 @@
 void LCDClear1(void);
 void LCDSpeed1(void);
 static void TxBuffer(void);
-//uint16_t average(uint16_t *data, int data_length);
 void Collect1(void);
 int Program16_1(void);
 
@@ -31,20 +30,6 @@ static void UpdateParameters(void);
 void Controller2(void);
 void Program16_2(void);
 
-//typedef enum {
-//    Stop = 0,      // Stop state
-//    Forward,       // Move forward
-//    Backward,      // Move backward
-//    LeftTurn,      // Turn left
-//    RightTurn      // Turn right
-//} state_t;
-
-//typedef struct command {
-//    uint16_t left_permil;     // PWM duty cycle for the left wheel
-//    uint16_t right_permil;    // PWM duty cycle for the right wheel
-//    void (*MotorFunction)(uint16_t, uint16_t);  // Motor function to call (e.g., Motor_Forward)
-//    int32_t dist_mm;          // Wheel displacement in mm
-//} command_t;
 
 #define FRWD_DIST       700   // Replace this line for forward distance
 #define BKWD_DIST       90   // Replace this line for backward distance
@@ -56,10 +41,10 @@ void Program16_2(void);
 #define LEN_STR_STATE   5     // String length for state names
 static char strState[NUM_STATES][LEN_STR_STATE] = {"STOP", "FRWD", "BKWD", "LFTR", "RGTR"};  // State names
 
-static void LCDClear3(void);
-static void LCDOut3(void);
-static void Controller3(void);
-void Program16_3(void);
+//static void LCDClear3(void);
+//static void LCDOut3(void);
+//static void Controller3(void);
+//void Program16_3(void);
 
 
 // lab 16 stuff ^^^
