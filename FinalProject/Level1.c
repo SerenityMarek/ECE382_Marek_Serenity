@@ -198,7 +198,7 @@ static void locationBuffer(void) {
         // Loop until the bump sensor is pressed to confirm the action
         while(!Bump_Read()) {
             // Display "Y" (Yes) or "N" (No) on the LCD depending on the current state of isBufEnabled
-            if (isTxEnabled) {
+            if (isBufEnabled) {
                 Nokia5110_SetCursor2(1,12);
                 Nokia5110_OutString("Y");
             } else {
@@ -209,7 +209,7 @@ static void locationBuffer(void) {
             // If the left switch is pressed, toggle the state of isBufEnabled
             // Each press changes the selection between Yes (Y) and No (N)
             if (LaunchPad_SW() == SWL_ON) {
-                isTxEnabled ^= 1;  // Toggle Yes/No selection
+                isBufEnabled ^= 1;  // Toggle Yes/No selection
             }
 
             // Flash the blue LED to indicate that the system is ready and awaiting user input
@@ -226,7 +226,7 @@ static void locationBuffer(void) {
             for (int i = 0; i < BUFFER_SIZE; i++) {
                 UART0_OutUDec(i); UART0_OutChar(','); // Send index
                 UART0_OutSDec(LocationXbuffer[i]); UART0_OutChar(','); // Send X loc
-                UART0_OutSDec(LocationXYuffer[i]); UART0_OutChar("\n\r"); // Send Y loc
+                UART0_OutSDec(LocationYbuffer[i]); UART0_OutChar("\n\r"); // Send Y loc
 
             }
 
@@ -356,15 +356,16 @@ void Collect1(void) {
 }
 
 void collectLocation(void){
-    static uint16_t time_10ms = 0;      // Keeps track of elapsed time in 10 ms increments.
-    static uint8_t idxLocData = 0;    // Index for the Location data buffers (to cycle through readings).
+    static uint32_t idxLocData = 0;    // Index for the Location data buffers (to cycle through readings).
 
-    if (idxLocData < TACHBUFF_SIZE){
+    if (idxLocData < BUFFER_SIZE){
         LocationXbuffer[idxLocData] = coordinates[0];
         LocationYbuffer[idxLocData] = coordinates[1];
 
-        idxLocData = (idxLocData + 1) % TACHBUFF_SIZE;
+        idxLocData++;
+
     }
+    else{ IsCollectionDone = true;}
 }
 
 // =============== Program 16.2 =====================================
@@ -465,7 +466,7 @@ typedef struct command {
 // Control parameters for various states (distances and duty cycles)
 #define FRWD_DIST       700   // Replace this line for forward distance
 #define BKWD_DIST       90   // Replace this line for backward distance
-#define TR90_DIST       112   // Replace this line for 90 degree turn
+#define TR90_DIST       106   // Replace this line for 90 degree turn
 #define TR60_DIST       75   // Replace this line for 60 degree turn
 #define TR30_DIST       37   // Replace this line for 30 degree turn
 
@@ -564,7 +565,7 @@ static void updateLocation(void){
     }
 }
 
-#define MOTOR_KP  5
+#define MOTOR_KP  10
 #define CORECTMAX 100
 
 void adjustMotorSpeeds(void){
@@ -611,6 +612,7 @@ static void BumpController(void) {
     bumpRead = Bump_Read();  // Read bump sensor status
     Tachometer_GetDistances(&LeftDistance_mm, &RightDistance_mm);  // Get current wheel distances
     updateLocation();
+    collectLocation();
 
     switch (CurrentState) {
 
@@ -710,6 +712,8 @@ void Level1(void){
     Motor_Init();           // Initialize motor driver
     Nokia5110_Init();       // Initialize Nokia 5110 LCD display
     Tachometer_Init();      // Initialize tachometers for wheel distance measurement
+    const uint32_t baudrate = 115200;
+    UART0_Init(baudrate);  // Initialize UART0 for communication with a PC.
 
     // Set LCD contrast
     uint8_t const contrast = 0xB9; // 0xA9 - Noah's Robot // 0xB9 - my Robot;
@@ -732,6 +736,9 @@ void Level1(void){
 
         // Enter low-power mode while waiting for the next interrupt
         WaitForInterrupt();
+
+        //see if done
+        if(IsCollectionDone){locationBuffer(); break;}
 
         // Update the LCD every 10 Hz
         if (NumControllerExecuted == LcdUpdateRate) {
