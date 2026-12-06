@@ -101,10 +101,10 @@ static int16_t Kp = 15;
 // ====================================================================
 
 // Boolean flag to enable or disable the controller function.
-static bool IsControllerEnabled = false;
+static bool IsControllerEnabled = true;
 
 // Flag to enable or disable motor control; useful for checking sensor readings.
-static bool IsActuatorEnabled = false;
+static bool IsActuatorEnabled = true;
 
 // LCD update rate: used to track number of controller executions for display.
 static uint8_t NumControllerExecuted = 0;
@@ -329,6 +329,7 @@ static void IRsampling(void){
     Left = LeftConvert(nl);                     // Convert smoothed left data to distance (or other scaled units)
     Center = CenterConvert(nc);                 // Convert smoothed center data to distance
     Right = RightConvert(nr);                   // Convert smoothed right data to distance
+    Classification = Classify(Left, Center, Right);
 }
 
 
@@ -466,10 +467,10 @@ void Level3(void){
         Clock_Delay1ms(300);    // Delay to stabilize
 
         // Update control parameters based on user input or other settings
-        UpdateParameters();
+        //UpdateParameters();
 
         // Enable/Disable actuators (motors)
-        EnableActuator();
+        //EnableActuator();
 
         // Transmit the buffer data to the PC for analysis
         TxBuffer();
