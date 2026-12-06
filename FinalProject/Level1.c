@@ -75,6 +75,8 @@ uint16_t SpeedBufferR[BUFFER_SIZE];     // Buffer to store right motor speed dat
 uint16_t DistanceBufferL[BUFFER_SIZE];  // Buffer to store left motor distance data
 uint16_t DistanceBufferR[BUFFER_SIZE];  // Buffer to store right motor distance data
 uint16_t DutyBuffer[BUFFER_SIZE];       // Buffer to store duty cycle values
+uint16_t LocationXbuffer[BUFFER_SIZE];
+uint16_t LocationYbuffer[BUFFER_SIZE];
 
 // Transmit data stored in buffers to the PC via UART.
 // This function asks the user whether to transmit data and responds accordingly.
@@ -141,6 +143,91 @@ static void TxBuffer(void) {
                 UART0_OutSDec(DistanceBufferL[i]); UART0_OutChar(','); // Send left wheel distance
                 UART0_OutSDec(DistanceBufferR[i]); UART0_OutChar(','); // Send right wheel distance
                 UART0_OutSDec(DutyBuffer[i]); UART0_OutString("\n\r"); // Send motor duty cycle
+            }
+
+            // Notify the user that transmission is complete
+            Nokia5110_SetCursor2(4,1);
+            Nokia5110_OutString("TX is Done   ");
+            Nokia5110_SetCursor2(5,1);
+            Nokia5110_OutString("Bump 2 Cont");
+
+            // Wait for the bump sensor to be pressed again to confirm and exit transmission mode
+            while(!Bump_Read());
+            Clock_Delay1ms(500);
+
+        } else {
+            // If transmission is not enabled (No), exit the function
+            break;
+        }
+    }
+
+    // After transmission or exit, flash the yellow LED 5 times to indicate the function is complete
+    for(int k = 0; k < 5; k++){
+        LaunchPad_RGB(YELLOW);  // Flash yellow LED
+        Clock_Delay1ms(100);    // Delay to create flashing effect
+        LaunchPad_RGB(RGB_OFF); // Turn off LED
+        Clock_Delay1ms(100);
+    }
+}
+
+static void locationBuffer(void) {
+
+    // Wait until both the LaunchPad switch and bump sensors are released
+    // Ensures that data transmission does not start until both input controls are inactive.
+    while(LaunchPad_SW() || Bump_Read()) {
+        // Flash the red LED to indicate that the program is waiting for input
+        Clock_Delay1ms(200);
+        LaunchPad_RGB(RGB_OFF); // LED off
+        Clock_Delay1ms(200);
+        LaunchPad_RGB(RED); // LED on (red)
+    }
+
+    // Variable to track whether transmission is enabled
+    bool isBufEnabled = false;
+
+    while(1) {
+
+        // Clear the LCD and display transmission query message
+        Nokia5110_Clear();
+        Nokia5110_OutString("Location Buffer?");
+        Nokia5110_SetCursor2(2,1);
+        Nokia5110_OutString("SWL: Y/N"); // Prompt user to press left switch for Yes/No
+        Nokia5110_SetCursor2(4,1);
+        Nokia5110_OutString("Bump 2 Enter"); // Instruct user to press bump sensor to confirm action
+
+        // Loop until the bump sensor is pressed to confirm the action
+        while(!Bump_Read()) {
+            // Display "Y" (Yes) or "N" (No) on the LCD depending on the current state of isBufEnabled
+            if (isTxEnabled) {
+                Nokia5110_SetCursor2(1,12);
+                Nokia5110_OutString("Y");
+            } else {
+                Nokia5110_SetCursor2(1,12);
+                Nokia5110_OutString("N");
+            }
+
+            // If the left switch is pressed, toggle the state of isBufEnabled
+            // Each press changes the selection between Yes (Y) and No (N)
+            if (LaunchPad_SW() == SWL_ON) {
+                isTxEnabled ^= 1;  // Toggle Yes/No selection
+            }
+
+            // Flash the blue LED to indicate that the system is ready and awaiting user input
+            BLUELED ^= 1;
+            Clock_Delay1ms(200); // Small delay to create a flashing effect
+        }
+
+        // If the bump sensor is pressed and transmission is enabled (Y)
+        if(isBufEnabled) {
+            // Send buffer data to the PC via UART
+            UART0_OutString("\n\r***Receiving buffer data***\n\r");
+
+            // Transmit data stored in Speed, Distance, and Duty buffers
+            for (int i = 0; i < BUFFER_SIZE; i++) {
+                UART0_OutUDec(i); UART0_OutChar(','); // Send index
+                UART0_OutSDec(LocationXbuffer[i]); UART0_OutChar(','); // Send X loc
+                UART0_OutSDec(LocationXYuffer[i]); UART0_OutChar("\n\r"); // Send Y loc
+
             }
 
             // Notify the user that transmission is complete
@@ -268,8 +355,16 @@ void Collect1(void) {
     }
 }
 
-void collectLocation(){
+void collectLocation(void){
+    static uint16_t time_10ms = 0;      // Keeps track of elapsed time in 10 ms increments.
+    static uint8_t idxLocData = 0;    // Index for the Location data buffers (to cycle through readings).
 
+    if (idxLocData < TACHBUFF_SIZE){
+        LocationXbuffer[idxLocData] = coordinates[0];
+        LocationYbuffer[idxLocData] = coordinates[1];
+
+        idxLocData = (idxLocData + 1) % TACHBUFF_SIZE;
+    }
 }
 
 // =============== Program 16.2 =====================================
