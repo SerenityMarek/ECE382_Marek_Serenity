@@ -49,8 +49,8 @@ compass_t direction = north;
 char compassChar[] = {'N', 'E', 'S', 'W'};
 
 //position in mm
-static uint8_t coordinates[] = {360,0};
-static uint8_t homeCoordinates[] = {0,0};
+static uint32_t coordinates[] = {360,0};
+static uint32_t homeCoordinates[] = {0,0};
 
 static uint16_t LdistPrev = 0;
 static uint16_t RdistPrev = 0;
@@ -563,6 +563,9 @@ static void updateLocation(void){
                 break;
         }
     }
+
+    LdistPrev = LeftDistance_mm;
+    RdistPrev = RightDistance_mm;
 }
 
 #define MOTOR_KP  10
@@ -606,7 +609,7 @@ static void BumpController(void) {
 
     // FSM Output: Execute the motor command for the current state
     // Write your code here
-    ControlCommands[CurrentState].MotorFunction(left_permil, right_permil);
+   // ControlCommands[CurrentState].MotorFunction(left_permil, right_permil);
 
     // State transition logic based on bump sensors and distance
     bumpRead = Bump_Read();  // Read bump sensor status
@@ -665,16 +668,16 @@ static void BumpController(void) {
         case LeftTurn:  // Turning left
 
             // Write your code here
-            orient();
             if (RightDistance_mm >= ControlCommands[CurrentState].dist_mm) {  // Finished left turn
                  NextState = Forward;  // Move forward again
+                 if(ControlCommands[CurrentState].dist_mm == TR90_DIST){orient();}
             }
             break;
 
         case RightTurn:
-            orient();
             if (LeftDistance_mm >= ControlCommands[CurrentState].dist_mm) {  // Finished right turn
                 NextState = Forward;  // Move forward again
+                if(ControlCommands[CurrentState].dist_mm == TR90_DIST){orient();}
             }
             break;
 
@@ -738,7 +741,12 @@ void Level1(void){
         WaitForInterrupt();
 
         //see if done
-        if(IsCollectionDone){locationBuffer(); break;}
+        if(IsCollectionDone){
+            TimerA2_Stop();
+            Motor_Stop(0,0);
+            locationBuffer();
+            break;
+        }
 
         // Update the LCD every 10 Hz
         if (NumControllerExecuted == LcdUpdateRate) {
