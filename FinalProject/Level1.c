@@ -30,6 +30,12 @@ uint16_t RightTachoPeriod[TACHBUFF_SIZE];
 
 bool IsCollectionDone = false;
 
+#define FOWARD_PWMCYCLE     400
+#define BACKWARD_PWMCYCLE   200
+#define TURN_PWMCYCLE       150
+
+#define HOMETOL_MM 30
+
 //directions -> ++ to turn L & -- to turn R
 typedef enum compass{
     north = 0,
@@ -43,8 +49,11 @@ compass_t direction = north;
 char compassChar[] = {'N', 'E', 'S', 'W'};
 
 //position in mm
-uint8_t* coordinates[] = {360,0};
-uint8_t* homeCoordinates = {0,0};
+static uint8_t coordinates[] = {360,0};
+static uint8_t homeCoordinates[] = {0,0};
+
+static uint16_t LdistPrev = 0;
+static uint16_t RdistPrev = 0;
 
 
 
@@ -259,6 +268,9 @@ void Collect1(void) {
     }
 }
 
+void collectLocation(){
+
+}
 
 // =============== Program 16.2 =====================================
 // Develop a simple speed controller using the tachometer.
@@ -369,10 +381,10 @@ static char strState[NUM_STATES][LEN_STR_STATE] = {"STOP", "FRWD", "BKWD", "LFTR
 // Control commands for each state
 command_t ControlCommands[NUM_STATES] = {
     {0,   0,   &Motor_Stop,        0},          // Stop indefinitely
-    {200, 200, &Motor_Forward,     FRWD_DIST},  // Move forward until bump sensor triggered
-    {150, 150, &Motor_Backward,    BKWD_DIST},  // Move backward for 90mm
-    {150, 150, &Motor_TurnLeft,    0},          // Turn left
-    {150, 150, &Motor_TurnRight,   0}           // Turn right
+    {FOWARD_PWMCYCLE, FOWARD_PWMCYCLE, &Motor_Forward,     FRWD_DIST},  // Move forward until bump sensor triggered
+    {BACKWARD_PWMCYCLE, BACKWARD_PWMCYCLE, &Motor_Backward,    BKWD_DIST},  // Move backward for 90mm
+    {TURN_PWMCYCLE, TURN_PWMCYCLE, &Motor_TurnLeft,    0},          // Turn left
+    {TURN_PWMCYCLE, TURN_PWMCYCLE, &Motor_TurnRight,   0}           // Turn right
 };
 
 // Counter for how many times the controller function has been called
@@ -406,24 +418,31 @@ static void orient(void){
     if (CurrentState == LeftTurn){ direction++;}
     else if (CurrentState == RightTurn){ direction--;}
 
-    if (direction <= -1 || direction >= 5) { direction = north;}
+    if(direction <= -1){direction = west;}
+    else if (direction >= 5) { direction = north;}
 }
 
 static void updateLocation(void){
+
+    uint32_t Ldist = LeftDistance_mm - LdistPrev;
+    uint32_t Rdist = RightDistance_mm - RdistPrev;
+
+    uint16_t avgDist = (Ldist + Rdist)/2;
+
     if (CurrentState == Forward){
         switch(direction){
 
             case north:
-                coordinates[1]++;
+                coordinates[1]+=avgDist;
                 break;
             case south:
-                coordinates[1]--;
+                coordinates[1]-=avgDist;
                 break;
             case east:
-                coordinates[0]++;
+                coordinates[0]+=avgDist;
                 break;
             case west:
-                coordinates[0]--;
+                coordinates[0]-=avgDist;
                 break;
             default:
                 break;
@@ -433,21 +452,48 @@ static void updateLocation(void){
         switch(direction){
 
             case north:
-                coordinates[1]--;
+                coordinates[1]-=avgDist;
                 break;
             case south:
-                coordinates[1]++;
+                coordinates[1]+=avgDist;
                 break;
             case east:
-                coordinates[1]--;
+                coordinates[1]-=avgDist;
                 break;
             case west:
-                coordinates[1]++;
+                coordinates[1]+=avgDist;
                 break;
             default:
                 break;
         }
     }
+}
+
+#define MOTOR_KP  5
+#define CORECTMAX 100
+
+void adjustMotorSpeeds(void){
+    int32_t leftPWM = ControlCommands[Forward].left_permil;
+    int32_t rightPWM = ControlCommands[Forward].right_permil;
+
+    int32_t error = RightDistance_mm - LeftDistance_mm;
+
+    int32_t correct = MOTOR_KP*error;
+
+    if(correct > CORECTMAX){correct = CORECTMAX;}
+    else if (correct < -CORECTMAX){correct = -CORECTMAX;}
+
+    leftPWM += correct;
+    rightPWM -= correct;
+
+    if(leftPWM > MAXDUTY){leftPWM = MAXDUTY;}
+    if(rightPWM > MAXDUTY){rightPWM = MAXDUTY;}
+
+    if(leftPWM < MINDUTY){leftPWM = MINDUTY;}
+    if(rightPWM < MINDUTY){rightPWM = MINDUTY;}
+
+    Motor_Forward((uint16_t)leftPWM, (uint16_t)rightPWM);
+
 }
 
 // Main control logic for the robot, executed by the TimerA2 ISR every 20ms
@@ -477,7 +523,7 @@ static void BumpController(void) {
                 break;
 
         case Forward:  // Moving forward
-
+            adjustMotorSpeeds();
             // Write your code here
             switch(bumpRead){
                 case 0x04: //bump3
@@ -540,8 +586,10 @@ static void BumpController(void) {
     }
 
     //check if home reached w/in 3cm
-    if(coordinates[0] >= homeCoordinates[0] - 3000 || coordinates[0] <= homeCoordinates[0] &&
-            coordinates[1] >= homeCoordinates[1] - 3000 || coordinates[1] <= homeCoordinates[1]){
+    if(coordinates[0] >= homeCoordinates[0] - HOMETOL_MM &&
+            coordinates[0] <= homeCoordinates[0] + HOMETOL_MM &&
+            coordinates[1] >= homeCoordinates[1] - HOMETOL_MM &&
+            coordinates[1] <= homeCoordinates[1]+ HOMETOL_MM){
         NextState = Stop;
     }
 
@@ -559,6 +607,7 @@ static void BumpController(void) {
 
 void Level1(void){
     // ========== Initialization Phase ==========
+    Clock_Delay1ms(500);
     DisableInterrupts();    // Disable interrupts during initialization
     Clock_Init48MHz();      // Set the system clock to 48 MHz
     LaunchPad_Init();       // Initialize the LaunchPad hardware (buttons, LEDs)
@@ -568,7 +617,7 @@ void Level1(void){
     Tachometer_Init();      // Initialize tachometers for wheel distance measurement
 
     // Set LCD contrast
-    uint8_t const contrast = 0xA9; // 0xB9 - my Robot;
+    uint8_t const contrast = 0xB9; // 0xA9 - Noah's Robot // 0xB9 - my Robot;
     Nokia5110_SetContrast(contrast);  // Adjust LCD contrast
 
     // Set TimerA2 to call the Controller3() function every 20 ms (50 Hz)
