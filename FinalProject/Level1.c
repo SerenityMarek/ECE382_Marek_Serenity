@@ -34,7 +34,7 @@ bool IsCollectionDone = false;
 #define BACKWARD_PWMCYCLE   250
 #define TURN_PWMCYCLE       150
 
-#define HOMETOL_MM 100
+#define HOMETOL_MM 75
 
 //directions -> ++ to turn L & -- to turn R
 typedef enum compass{
@@ -598,7 +598,7 @@ static void updateLocation(void){
     RdistPrev = RightDistance_mm;
 }
 
-#define MOTOR_KP  30
+#define MOTOR_KP  40
 //#define CORECTMAX 100
 
 void adjustMotorSpeeds(void){
@@ -678,7 +678,6 @@ static void BumpController(void) {
     switch (CurrentState) {
 
         case Stop:  // Remain in Stop state indefinitely
-            Flash1();
             break;
         case Forward:  // Moving forward
             adjustMotorSpeeds();
@@ -806,6 +805,7 @@ void Level1(void){
             TimerA2_Stop();
             Motor_Stop(0,0);
             IsCollectionDone = true;
+            Flash1();
             locationBuffer();
             break;
         }
