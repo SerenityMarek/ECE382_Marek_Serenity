@@ -74,9 +74,11 @@ char StrScenario[][11] = {  "Error     ",
 
 // PWM parameters for controlling motor speeds.
 #define PWM_AVERAGE 700                 // Average PWM for balancing
+#define PWM_TURN    400
 #define SWING 300
 #define PWMIN (PWM_AVERAGE - SWING)     // Minimum PWM threshold
 #define PWMAX (PWM_AVERAGE + SWING)     // Maximum PWM threshold
+static uint16_t avgPWM = PWM_AVERAGE;
 
 // This divider scales down the controller output by dividing it inside the Controller.
 // Specifically, (Kp * error) / GAIN_DIVIDER is used to compute the controller output.
@@ -92,7 +94,7 @@ char StrScenario[][11] = {  "Error     ",
 // static int16_t Kp = 0;               // Stable Kp value of 100 (1.0 due to GAIN_DIVIDER)
 
 // solution
-static int16_t Kp = 55; // for 350 PWM 15;
+static int16_t Kp = 40; // for 350 PWM 15;
 
 
 // =============== IMPORTANT NOTE =====================================
@@ -360,11 +362,12 @@ static void Controller(void){
 
     // Calculate error as the difference between Left and Right wall distances
     Error = Left - Right;
+    avgPWM = PWM_AVERAGE;
     controlViaIR();
 
     // Calculate the left and right motor duty cycles based on proportional control
-    int16_t leftDuty_permil = PWM_AVERAGE - Kp*Error/GAIN_DIVIDER;   // Adjust left motor speed based on error
-    int16_t rightDuty_permil = PWM_AVERAGE + Kp*Error/GAIN_DIVIDER;  // Adjust right motor speed based on error
+    int16_t leftDuty_permil = avgPWM - Kp*Error/GAIN_DIVIDER;   // Adjust left motor speed based on error
+    int16_t rightDuty_permil = avgPWM + Kp*Error/GAIN_DIVIDER;  // Adjust right motor speed based on error
 
     // Ensure the calculated PWM duty cycles are within the motor's operational range
     leftDuty_permil = MINMAX(PWMIN, PWMAX, leftDuty_permil);
@@ -447,7 +450,12 @@ void controlViaIR(void){
             //ControlCommand[RightTurn].dist_mm = TR90_DIST;
             break;
         case Blocked:
+            IsActuatorEnabled = false;
             ControlCommand[Stop].MotorFunction(0, 0);
+            break;
+        case LeftTurn:
+            avgPWM = PWM_TURN;
+            Error = TURN_ERROR;
             break;
         default:
             break;
