@@ -396,7 +396,25 @@ static void Controller(void){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 void controlViaIR(void){
+    switch(Classification){
 
+        case LeftJoint:
+            //go straight;
+            Error = 0;
+            break;
+        case RightJoint:
+            //go straight;
+            Error = 0;
+            break;
+        case TeeJoint:
+            //turn right;
+            break;
+        case Blocked:
+            //finished;
+            break;
+        default:
+            break;
+    }
 }
 
 // Main program to initialize peripherals, start control loop, and handle data transmission.
@@ -435,8 +453,8 @@ void Level3(void){
     // Set rate for updating the LCD display: updates every 5 controller cycles (10 Hz)
     uint16_t const LcdUpdateRate = 5;
 
-    IsControllerEnabled = false;      // Start with controller disabled
-    IsActuatorEnabled = false;        // Actuator disabled at startup
+    IsControllerEnabled = true;      // Start with controller disabled
+    IsActuatorEnabled = true;        // Actuator disabled at startup
     NumControllerExecuted = 0;        // Reset execution count
 
     EnableInterrupts();               // Enable global interrupts to start periodic tasks
@@ -473,7 +491,7 @@ void Level3(void){
         //EnableActuator();
 
         // Transmit the buffer data to the PC for analysis
-        TxBuffer();
+        //TxBuffer();
 
         LCDClear();               // Clear the LCD screen
         BufferIndex = 0;
