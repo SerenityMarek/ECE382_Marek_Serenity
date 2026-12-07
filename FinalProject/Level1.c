@@ -34,7 +34,7 @@ bool IsCollectionDone = false;
 #define BACKWARD_PWMCYCLE   250
 #define TURN_PWMCYCLE       150
 
-#define HOMETOL_MM 30
+#define HOMETOL_MM 100
 
 //directions -> ++ to turn L & -- to turn R
 typedef enum compass{
@@ -75,8 +75,8 @@ uint16_t SpeedBufferR[BUFFER_SIZE];     // Buffer to store right motor speed dat
 uint16_t DistanceBufferL[BUFFER_SIZE];  // Buffer to store left motor distance data
 uint16_t DistanceBufferR[BUFFER_SIZE];  // Buffer to store right motor distance data
 uint16_t DutyBuffer[BUFFER_SIZE];       // Buffer to store duty cycle values
-uint16_t LocationXbuffer[BUFFER_SIZE];
-uint16_t LocationYbuffer[BUFFER_SIZE];
+int16_t LocationXbuffer[BUFFER_SIZE];
+int16_t LocationYbuffer[BUFFER_SIZE];
 
 // Transmit data stored in buffers to the PC via UART.
 // This function asks the user whether to transmit data and responds accordingly.
@@ -473,8 +473,8 @@ typedef struct command {
 // Control parameters for various states (distances and duty cycles)
 #define FRWD_DIST       700   // Replace this line for forward distance
 #define BKWD_DIST       90   // Replace this line for backward distance
-#define TR90_DIST       90   // Replace this line for 90 degree turn
-#define TR60_DIST       75   // Replace this line for 60 degree turn
+#define TR90_DIST       87   // Replace this line for 90 degree turn
+#define TR60_DIST       67   // Replace this line for 60 degree turn
 #define TR30_DIST       37   // Replace this line for 30 degree turn
 
 #define NUM_STATES      5     // Number of robot states
@@ -535,44 +535,64 @@ static void updateLocation(void){
 
     int16_t avgDist = (Ldist + Rdist)/2;
 
-    if (CurrentState == Forward){
-        switch(direction){
+//    if (CurrentState == Forward){
+//        switch(direction){
+//
+//            case north:
+//                coordinates[1]+=avgDist;
+//                break;
+//            case south:
+//                coordinates[1]-=avgDist;
+//                break;
+//            case east:
+//                coordinates[0]+=avgDist;
+//                break;
+//            case west:
+//                coordinates[0]-=avgDist;
+//                break;
+//            default:
+//                break;
+//        }
+//    }
+//    else if(CurrentState == Backward){
+//        switch(direction){
+//
+//            case north:
+//                coordinates[1]-=avgDist;
+//                break;
+//            case south:
+//                coordinates[1]+=avgDist;
+//                break;
+//            case east:
+//                coordinates[0]-=avgDist;
+//                break;
+//            case west:
+//                coordinates[0]+=avgDist;
+//                break;
+//            default:
+//                break;
+//        }
+//    }
 
-            case north:
-                coordinates[1]+=avgDist;
-                break;
-            case south:
-                coordinates[1]-=avgDist;
-                break;
-            case east:
-                coordinates[0]+=avgDist;
-                break;
-            case west:
-                coordinates[0]-=avgDist;
-                break;
-            default:
-                break;
-        }
-    }
-    else if(CurrentState == Backward){
-        switch(direction){
+        if (CurrentState == Forward || CurrentState == Backward){
+            switch(direction){
 
-            case north:
-                coordinates[1]-=avgDist;
-                break;
-            case south:
-                coordinates[1]+=avgDist;
-                break;
-            case east:
-                coordinates[0]-=avgDist;
-                break;
-            case west:
-                coordinates[0]+=avgDist;
-                break;
-            default:
-                break;
+                case north:
+                    coordinates[1]+=avgDist;
+                    break;
+                case south:
+                    coordinates[1]-=avgDist;
+                    break;
+                case east:
+                    coordinates[0]+=avgDist;
+                    break;
+                case west:
+                    coordinates[0]-=avgDist;
+                    break;
+                default:
+                    break;
+            }
         }
-    }
 
     LdistPrev = LeftDistance_mm;
     RdistPrev = RightDistance_mm;
@@ -605,6 +625,34 @@ void adjustMotorSpeeds(void){
 
 }
 
+void Flash1(void) {
+
+    static uint16_t Time_1ms = 0;
+
+    // Use Time_1ms to keep the LED light RED for 5 ms and BLUE for 5 ms.
+
+    if(Time_1ms == 0){
+        LaunchPad_RGB(RED);         // Red LED on
+    }
+    else if(Time_1ms == 25){
+        LaunchPad_RGB(BLUE);        // Blue LED on
+    }
+
+    //Time_1ms = Time_1ms + 5;
+    Time_1ms++;
+
+    if(Time_1ms == 50){         // roll-over
+        Time_1ms = 0;
+    }
+
+
+
+
+    // increment Time_1ms every time this function is executed.
+    // if it increments to 10, roll over to 0.
+
+}
+
 // Main control logic for the robot, executed by the TimerA2 ISR every 20ms
 static void BumpController(void) {
 
@@ -630,8 +678,8 @@ static void BumpController(void) {
     switch (CurrentState) {
 
         case Stop:  // Remain in Stop state indefinitely
-                break;
-
+            Flash1();
+            break;
         case Forward:  // Moving forward
             adjustMotorSpeeds();
             // Write your code here
@@ -754,9 +802,10 @@ void Level1(void){
         WaitForInterrupt();
 
         //see if done
-        if(IsCollectionDone){
+        if(IsCollectionDone || (LaunchPad_SW() & SWR_ON)){
             TimerA2_Stop();
             Motor_Stop(0,0);
+            IsCollectionDone = true;
             locationBuffer();
             break;
         }
