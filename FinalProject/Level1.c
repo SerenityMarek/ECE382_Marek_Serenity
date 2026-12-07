@@ -473,7 +473,7 @@ typedef struct command {
 // Control parameters for various states (distances and duty cycles)
 #define FRWD_DIST       700   // Replace this line for forward distance
 #define BKWD_DIST       90   // Replace this line for backward distance
-#define TR90_DIST       103   // Replace this line for 90 degree turn
+#define TR90_DIST       90   // Replace this line for 90 degree turn
 #define TR60_DIST       75   // Replace this line for 60 degree turn
 #define TR30_DIST       37   // Replace this line for 30 degree turn
 
@@ -578,8 +578,8 @@ static void updateLocation(void){
     RdistPrev = RightDistance_mm;
 }
 
-#define MOTOR_KP  5
-#define CORECTMAX 100
+#define MOTOR_KP  30
+//#define CORECTMAX 100
 
 void adjustMotorSpeeds(void){
     int32_t leftPWM = ControlCommands[Forward].left_permil;
@@ -589,8 +589,8 @@ void adjustMotorSpeeds(void){
 
     int32_t correct = MOTOR_KP*error;
 
-    if(correct > CORECTMAX){correct = CORECTMAX;}
-    else if (correct < -CORECTMAX){correct = -CORECTMAX;}
+//    if(correct > CORECTMAX){correct = CORECTMAX;}
+//    else if (correct < -CORECTMAX){correct = -CORECTMAX;}
 
     leftPWM += correct;
     rightPWM -= correct;

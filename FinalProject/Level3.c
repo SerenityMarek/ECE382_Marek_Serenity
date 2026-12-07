@@ -73,8 +73,8 @@ char StrScenario[][11] = {  "Error     ",
 #define MINMAX(Min, Max, X) ((X) < (Min) ? (Min) : ((X) > (Max) ? (Max) : (X)))
 
 // PWM parameters for controlling motor speeds.
-#define PWM_AVERAGE 700                 // Average PWM for balancing
-#define PWM_TURN    400
+#define PWM_AVERAGE 600                 // Average PWM for balancing
+#define PWM_TURN    300
 #define SWING 300
 #define PWMIN (PWM_AVERAGE - SWING)     // Minimum PWM threshold
 #define PWMAX (PWM_AVERAGE + SWING)     // Maximum PWM threshold
@@ -334,6 +334,36 @@ static void IRsampling(void){
     Classification = Classify(Left, Center, Right);
 }
 
+static atHome = false;
+
+// This function is called every 1ms by TimerA2.
+void Flash(void) {
+
+    static uint16_t Time_1ms = 0;
+
+    // Use Time_1ms to keep the LED light RED for 5 ms and BLUE for 5 ms.
+
+    if(Time_1ms == 0){
+        LaunchPad_RGB(RED);         // Red LED on
+    }
+    else if(Time_1ms == 25){
+        LaunchPad_RGB(BLUE);        // Blue LED on
+    }
+
+    //Time_1ms = Time_1ms + 5;
+    Time_1ms++;
+
+    if(Time_1ms == 50){         // roll-over
+        Time_1ms = 0;
+    }
+
+
+
+
+    // increment Time_1ms every time this function is executed.
+    // if it increments to 10, roll over to 0.
+
+}
 
 // Proportional controller function to keep the robot centered between two walls using IR sensors.
 // Runs at 100 Hz (configured by TimerA ISR).
@@ -358,7 +388,7 @@ static void Controller(void){
     // ====================================================================
 
     // Implement a proportional controller to maintain distance from both walls
-
+    if(atHome){Flash();}
 
     // Calculate error as the difference between Left and Right wall distances
     Error = Left - Right;
@@ -403,7 +433,7 @@ static void Controller(void){
 #define TURN_PWMCYCLE       150
 #define FRWD_DIST       700   // Replace this line for forward distance
 #define BKWD_DIST       90   // Replace this line for backward distance
-#define TR90_DIST       103   // Replace this line for 90 degree turn
+#define TR90_DIST       100   // Replace this line for 90 degree turn
 #define TR60_DIST       75   // Replace this line for 60 degree turn
 #define TR30_DIST       37   // Replace this line for 30 degree turn
 
@@ -434,6 +464,8 @@ command_t ControlCommand[NUM_STATES] = {
     {TURN_PWMCYCLE, TURN_PWMCYCLE, &Motor_TurnRight,   0}           // Turn right
 };
 
+static bool goalNext = false;
+
 void controlViaIR(void){
     switch(Classification){
 
@@ -444,14 +476,22 @@ void controlViaIR(void){
         case RightJoint:
             //go straight;
             Error = 0;
+            goalNext = true;
             break;
         case TeeJoint:
             Error = -TURN_ERROR;
+            //goalNext = true;
+            avgPWM = PWM_TURN;
             //ControlCommand[RightTurn].dist_mm = TR90_DIST;
             break;
         case Blocked:
-            IsActuatorEnabled = false;
-            ControlCommand[Stop].MotorFunction(0, 0);
+            if (goalNext){
+                Clock_Delay1ms(300);
+                IsActuatorEnabled = false;
+                ControlCommand[Stop].MotorFunction(0, 0);
+                atHome = true;
+            }
+            else{avgPWM = PWM_TURN;}
             break;
         case LeftTurn:
             avgPWM = PWM_TURN;
@@ -466,6 +506,7 @@ void controlViaIR(void){
 // Runs a controller at 50 Hz to read wall distances using IR sensors, adjust motor speeds via PWM,
 // and periodically update an LCD display.
 void Level3(void){
+    Clock_Delay1ms(500);
 
     DisableInterrupts();             // Disable interrupts during initialization
     Clock_Init48MHz();               // Set the system clock to 48 MHz
