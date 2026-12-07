@@ -73,7 +73,7 @@ char StrScenario[][11] = {  "Error     ",
 #define MINMAX(Min, Max, X) ((X) < (Min) ? (Min) : ((X) > (Max) ? (Max) : (X)))
 
 // PWM parameters for controlling motor speeds.
-#define PWM_AVERAGE 350                 // Average PWM for balancing
+#define PWM_AVERAGE 700                 // Average PWM for balancing
 #define SWING 300
 #define PWMIN (PWM_AVERAGE - SWING)     // Minimum PWM threshold
 #define PWMAX (PWM_AVERAGE + SWING)     // Maximum PWM threshold
@@ -92,7 +92,7 @@ char StrScenario[][11] = {  "Error     ",
 // static int16_t Kp = 0;               // Stable Kp value of 100 (1.0 due to GAIN_DIVIDER)
 
 // solution
-static int16_t Kp = 15;
+static int16_t Kp = 55; // for 350 PWM 15;
 
 
 // =============== IMPORTANT NOTE =====================================
@@ -360,6 +360,7 @@ static void Controller(void){
 
     // Calculate error as the difference between Left and Right wall distances
     Error = Left - Right;
+    controlViaIR();
 
     // Calculate the left and right motor duty cycles based on proportional control
     int16_t leftDuty_permil = PWM_AVERAGE - Kp*Error/GAIN_DIVIDER;   // Adjust left motor speed based on error
@@ -394,6 +395,41 @@ static void Controller(void){
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+#define FOWARD_PWMCYCLE     450
+#define BACKWARD_PWMCYCLE   250
+#define TURN_PWMCYCLE       150
+#define FRWD_DIST       700   // Replace this line for forward distance
+#define BKWD_DIST       90   // Replace this line for backward distance
+#define TR90_DIST       103   // Replace this line for 90 degree turn
+#define TR60_DIST       75   // Replace this line for 60 degree turn
+#define TR30_DIST       37   // Replace this line for 30 degree turn
+
+#define NUM_STATES      5     // Number of robot states
+#define LEN_STR_STATE   5     // String length for state names
+#define TURN_ERROR      800
+static char strState[NUM_STATES][LEN_STR_STATE] = {"STOP", "FRWD", "BKWD", "LFTR", "RGTR"};  // State names
+
+typedef enum {
+    Stop = 0,      // Stop state
+    Forward,       // Move forward
+    Backward      // Move backward
+} state_t;
+
+typedef struct command {
+    uint16_t left_permil;     // PWM duty cycle for the left wheel
+    uint16_t right_permil;    // PWM duty cycle for the right wheel
+    void (*MotorFunction)(uint16_t, uint16_t);  // Motor function to call (e.g., Motor_Forward)
+    int32_t dist_mm;          // Wheel displacement in mm
+} command_t;
+
+// Control commands for each state
+command_t ControlCommand[NUM_STATES] = {
+    {0,   0,   &Motor_Stop,        0},          // Stop indefinitely
+    {FOWARD_PWMCYCLE, FOWARD_PWMCYCLE, &Motor_Forward,     FRWD_DIST},  // Move forward until bump sensor triggered
+    {BACKWARD_PWMCYCLE, BACKWARD_PWMCYCLE, &Motor_Backward,    BKWD_DIST},  // Move backward for 90mm
+    {TURN_PWMCYCLE, TURN_PWMCYCLE, &Motor_TurnLeft,    0},          // Turn left
+    {TURN_PWMCYCLE, TURN_PWMCYCLE, &Motor_TurnRight,   0}           // Turn right
+};
 
 void controlViaIR(void){
     switch(Classification){
@@ -407,10 +443,11 @@ void controlViaIR(void){
             Error = 0;
             break;
         case TeeJoint:
-            //turn right;
+            Error = -TURN_ERROR;
+            //ControlCommand[RightTurn].dist_mm = TR90_DIST;
             break;
         case Blocked:
-            //finished;
+            ControlCommand[Stop].MotorFunction(0, 0);
             break;
         default:
             break;

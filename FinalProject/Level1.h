@@ -46,6 +46,13 @@ static char strState[NUM_STATES][LEN_STR_STATE] = {"STOP", "FRWD", "BKWD", "LFTR
 //static void Controller3(void);
 //void Program16_3(void);
 
+//command_t ControlCommands[NUM_STATES] = {
+//    {0,   0,   &Motor_Stop,        0},          // Stop indefinitely
+//    {FOWARD_PWMCYCLE, FOWARD_PWMCYCLE, &Motor_Forward,     FRWD_DIST},  // Move forward until bump sensor triggered
+//    {BACKWARD_PWMCYCLE, BACKWARD_PWMCYCLE, &Motor_Backward,    BKWD_DIST},  // Move backward for 90mm
+//    {TURN_PWMCYCLE, TURN_PWMCYCLE, &Motor_TurnLeft,    0},          // Turn left
+//    {TURN_PWMCYCLE, TURN_PWMCYCLE, &Motor_TurnRight,   0}           // Turn right
+//};
 
 // lab 16 stuff ^^^
 
