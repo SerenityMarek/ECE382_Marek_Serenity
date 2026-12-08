@@ -34,7 +34,7 @@ bool IsCollectionDone = false;
 #define BACKWARD_PWMCYCLE   250
 #define TURN_PWMCYCLE       150
 
-#define HOMETOL_MM 75
+#define HOMETOL_MM 100
 
 //directions -> ++ to turn L & -- to turn R
 typedef enum compass{
@@ -598,7 +598,7 @@ static void updateLocation(void){
     RdistPrev = RightDistance_mm;
 }
 
-#define MOTOR_KP  40
+#define MOTOR_KP  10 //45
 //#define CORECTMAX 100
 
 void adjustMotorSpeeds(void){

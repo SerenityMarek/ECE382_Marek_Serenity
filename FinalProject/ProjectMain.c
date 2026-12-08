@@ -3,8 +3,8 @@
 #include "Level3.h"
 
 
-    int main(void){
-    Level1();
+int main(void){
+    //Level1();
     //Level2();
-    //Level3();
+    Level3();
 }

@@ -73,8 +73,8 @@ char StrScenario[][11] = {  "Error     ",
 #define MINMAX(Min, Max, X) ((X) < (Min) ? (Min) : ((X) > (Max) ? (Max) : (X)))
 
 // PWM parameters for controlling motor speeds.
-#define PWM_AVERAGE 600                 // Average PWM for balancing
-#define PWM_TURN    300
+#define PWM_AVERAGE 700                 // Average PWM for balancing
+#define PWM_TURN    400
 #define SWING 300
 #define PWMIN (PWM_AVERAGE - SWING)     // Minimum PWM threshold
 #define PWMAX (PWM_AVERAGE + SWING)     // Maximum PWM threshold
@@ -94,7 +94,7 @@ static uint16_t avgPWM = PWM_AVERAGE;
 // static int16_t Kp = 0;               // Stable Kp value of 100 (1.0 due to GAIN_DIVIDER)
 
 // solution
-static int16_t Kp = 40; // for 350 PWM 15;
+static int16_t Kp = 57; // for 350 PWM 15;
 
 
 // =============== IMPORTANT NOTE =====================================
@@ -475,7 +475,7 @@ void controlViaIR(void){
             break;
         case RightJoint:
             //go straight;
-            Error = 0;
+            Error = 200;
             goalNext = true;
             break;
         case TeeJoint:
@@ -486,7 +486,7 @@ void controlViaIR(void){
             break;
         case Blocked:
             if (goalNext){
-                Clock_Delay1ms(300);
+                Clock_Delay1ms(100);
                 IsActuatorEnabled = false;
                 ControlCommand[Stop].MotorFunction(0, 0);
                 atHome = true;
